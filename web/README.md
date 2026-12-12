@@ -47,15 +47,17 @@ Copy `.env.example` to `.env.local` (`cp .env.example .env.local`); the defaults
 
 They're read only on the server, so the browser never talks to the API directly and no CORS setup is needed.
 
-To rename the agent, change the tagline or the tab title, edit **`app/lib/brand.ts`**. Replace `app/components/logo.tsx` and `app/icon.svg` for a new logo.
+To rename the agent or change its tagline or tab title, edit **`app/lib/brand.ts`**. Replace `app/components/logo.tsx` and `app/icon.svg` for a new logo.
 
 ## API contract
 
 ```
-POST /ask   { "question": "Where is my order Scom20261001?", "thread_id": "<uuid or null>" }
+POST /ask   { "question": "Where is my order Scom202611001?", "thread_id": "<uuid or null>" }
 → 200       { "answer": "...", "thread_id": "...",
               "tool_calls": [{ "name": "get_order", "args": { "order_id": "..." }, "output": "<optional JSON string>" }],
-              "sources": [{ "source": "data/Shop_Handbook.pdf", "page": 2, "score": 0.82 }] }
+              "sources": [{ "source": "data/shop_handbook.pdf", "page": 2, "score": 0.82 }],
+              "searches": ["..."] }
+            ("output" is optional and the API doesn't send it yet; when present, the UI shows an order card)
 
 GET  /      → 200 { "status": "ok" }    (an optional "model" field, e.g. "gemini-3.5-flash-lite", is shown in the status; the API doesn't send it yet)
 ```
