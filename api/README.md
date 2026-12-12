@@ -9,6 +9,8 @@ A FastAPI service hosts `ClauseAgent`, an asynchronous LangChain tool-calling ag
 
 Conversations are checkpointed to SQLite and keyed by a `thread_id`, and a middleware stack keeps every question within call and context limits. Embeddings always run locally with Ollama. The chat model can be local (Ollama) or hosted (Google Gemini).
 
+The customer-facing chat console lives in [`../web`](../web/README.md); it calls `POST /ask` and `GET /` from its own server routes, so the API needs no CORS setup.
+
 ## Contents
 
 - [Tech stack](#tech-stack)
@@ -181,7 +183,7 @@ On shutdown, `ClauseAgent.close()` closes the SQLite connection and the Qdrant c
 
 | Method | Path   | Description                      |
 |--------|--------|----------------------------------|
-| GET    | `/`    | Health check: `{"status": "ok"}` |
+| GET    | `/`    | Health check: `{"status": "ok"}`. The web app polls it to show online status |
 | POST   | `/ask` | Ask the agent a question         |
 
 ### `POST /ask`

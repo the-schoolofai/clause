@@ -2,7 +2,7 @@
 
 Clause is a customer-support agent for an online shop. It answers policy questions from the shop handbook and order-status questions from a live orders database, and it shows its work: every reply carries the tool calls it made and the handbook pages it relied on.
 
-Under the hood, Clause is an asynchronous LangChain tool-calling agent with two tools: a hybrid (dense + BM25) RAG search over the handbook, and an order lookup served by a PostgreSQL-backed MCP server. Embeddings run locally with Ollama; the chat model can be local (Ollama) or hosted (Google Gemini).
+Under the hood, Clause is an asynchronous LangChain tool-calling agent with two tools: a hybrid (dense + BM25) RAG search over the handbook, and an order lookup served by a PostgreSQL-backed MCP server. Embeddings run locally with Ollama; the chat model can be local (Ollama) or hosted (Google Gemini). A Next.js web app gives customers a chat console on top of the API.
 
 Clause answers only from what its tools return. If the handbook doesn't cover a question, it says so and points the customer to the support team instead of guessing.
 
@@ -16,6 +16,7 @@ Clause answers only from what its tools return. If the handbook doesn't cover a 
 - **Conversation memory.** Conversations are checkpointed to SQLite with an async LangGraph checkpointer and identified by a `thread_id`. Long histories are summarized automatically.
 - **Guardrails through middleware.** The stack caps model and tool calls per question, trims old tool output and summarizes long conversations.
 - **Versioned prompts.** System prompts live in `api/app/prompts/` as Markdown files and are selected with a setting.
+- **Web chat console.** A Next.js app shows each answer with the tools used and the handbook pages cited, keeps conversations in the browser and proxies every request through its own server routes, so the browser never calls the API directly.
 - **Evals.** A golden test set measures retrieval hit rate, answer correctness, refusals and leaks of staff-only information.
 
 ## Architecture
@@ -32,7 +33,7 @@ flowchart LR
     end
 
     subgraph Ask["2 · Ask (every question)"]
-        User([Question + thread_id]) --> Agent{{ClauseAgent<br/>LLM + middleware}}
+        Web([Web app<br/>Next.js]) -- "POST /ask<br/>question + thread_id" --> Agent{{ClauseAgent<br/>LLM + middleware}}
         Agent -- "tool call" --> Tool[search_handbook<br/>hybrid top-k = 3]
         Q --> Tool
         Tool -- "chunks" --> Agent
@@ -40,7 +41,7 @@ flowchart LR
         PG[(PostgreSQL<br/>orders)] --> MCP
         MCP -- "order status" --> Agent
         Mem[(SQLite<br/>memory.db)] <--> Agent
-        Agent --> Out[Answer + tool calls + sources]
+        Agent -- "answer + tool calls + sources" --> Web
     end
 ```
 
@@ -147,6 +148,14 @@ A golden test set ([`golden.jsonl`](api/evals/golden.jsonl)) runs every question
 Code: [`run.py`](api/evals/run.py)
 </details>
 
+<details>
+<summary><b>9. Web app</b></summary>
+
+The Next.js app sends each question to its own route handler, `POST /api/chat`, which validates it and forwards it to the API's `POST /ask`. The full JSON reply comes back in one response (no streaming). The page renders the answer as Markdown, lists the tools the agent called and shows the cited handbook pages as chips. Conversations, pins and the theme are kept in `localStorage`, and each conversation's `thread_id` is sent back so the agent remembers earlier turns. `GET /api/health` polls the API's health check to show whether the agent is online.
+
+Code: [`web/app/`](web/app/) · Settings: `CLAUSE_API_URL`, `CLAUSE_ASK_PATH`, `CLAUSE_HEALTH_PATH` (in `web/.env.local`)
+</details>
+
 ## Tech stack
 
 | Layer        | Technology                                                       |
@@ -160,20 +169,21 @@ Code: [`run.py`](api/evals/run.py)
 | Tools (MCP)  | FastMCP server + LangChain `MCPAdapter` client                   |
 | Database     | PostgreSQL via psycopg 3                                         |
 | Validation   | Pydantic v2 + pydantic-settings                                  |
-| Tooling      | Python 3.13, uv, Ruff, mypy, pytest, pre-commit                  |
+| Web          | Next.js 16 (App Router), React 19, Tailwind CSS 4, TypeScript    |
+| Tooling      | Python 3.13, uv, Ruff, mypy, pytest, pre-commit; npm, ESLint     |
 
 ## Repository layout
 
 | Folder        | Contents                                                                                    |
 |---------------|---------------------------------------------------------------------------------------------|
 | `api/`        | FastAPI backend: agent, RAG tool, orders MCP server, middleware, prompts, evals and CLI      |
-| `web/`        | Frontend (not started yet)                                                                  |
+| `web/`        | Next.js chat console for customers, talking to the API through its own server routes        |
 | `notebooks/`  | Step-by-step learning notebooks (local only, not tracked)                                   |
 | `playground/` | Standalone RAG experiments (local only, not tracked)                                        |
 
 ## Quick start
 
-**Prerequisites:** Python 3.13+, [uv](https://docs.astral.sh/uv/) and [Ollama](https://ollama.com/). PostgreSQL is optional and needed only for order lookups.
+**Prerequisites:** Python 3.13+, [uv](https://docs.astral.sh/uv/), [Ollama](https://ollama.com/) and, for the web app, Node.js 20+. PostgreSQL is optional and needed only for order lookups.
 
 ```bash
 # 1. Pull the local models
@@ -190,12 +200,18 @@ uv run python -m app.services.ingestion
 
 # 4. Start the API
 uv run fastapi dev app/main.py
+
+# 5. Start the web app (in a second terminal)
+cd web
+npm install
+cp .env.example .env.local      # defaults point at http://127.0.0.1:8000
+npm run dev                     # http://localhost:3000
 ```
 
-Open http://127.0.0.1:8000/docs and try `POST /ask` (send the returned `thread_id` back to continue the conversation), or chat from the terminal with `uv run python -m app.cli`.
+Chat at http://localhost:3000, or open http://127.0.0.1:8000/docs and try `POST /ask` (send the returned `thread_id` back to continue the conversation), or chat from the terminal with `uv run python -m app.cli`.
 
 > **Notes**
 > - Run the API and CLI from `api/`: the agent launches the orders MCP server as a Python module relative to that folder.
 > - Embedded Qdrant can be opened by only one process at a time. Stop the API before you run the CLI, ingestion or evals.
 
-See [`api/README.md`](api/README.md) for the full endpoint reference, configuration, the orders MCP server and database setup, prompts, evals, development tooling and troubleshooting.
+See [`api/README.md`](api/README.md) for the full endpoint reference, configuration, the orders MCP server and database setup, prompts, evals, development tooling and troubleshooting, and [`web/README.md`](web/README.md) for the web app's features, configuration and structure.

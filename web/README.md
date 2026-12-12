@@ -1,6 +1,6 @@
 # Clause - Web
 
-The customer-facing chat app for a Clause-style AI support agent. Each question goes to the API's `POST /ask`, and the complete answer comes back as one JSON response (no streaming). The page shows the answer, the tools the agent used (help-center search, order lookup) and the handbook pages it cited.
+The customer-facing chat app for Clause, the shop's AI support agent. Each question goes to the API's `POST /ask`, and the complete answer comes back as one JSON response (no streaming). The page shows the answer, the tools the agent used (help-center search, order lookup) and the handbook pages it cited.
 
 Built with Next.js 16 (App Router, Cache Components), React 19, Tailwind CSS 4 and lucide icons.
 
@@ -37,7 +37,7 @@ For production: `npm run build && npm start`.
 
 ## Configuration
 
-Copy `.env.example` to `.env.local` (the installer does this for you):
+Copy `.env.example` to `.env.local` (`cp .env.example .env.local`); the defaults work with the API running locally:
 
 | Variable             | Default                 | What it is                                   |
 |----------------------|-------------------------|----------------------------------------------|
@@ -57,7 +57,7 @@ POST /ask   { "question": "Where is my order Scom20261001?", "thread_id": "<uuid
               "tool_calls": [{ "name": "get_order", "args": { "order_id": "..." }, "output": "<optional JSON string>" }],
               "sources": [{ "source": "data/Shop_Handbook.pdf", "page": 2, "score": 0.82 }] }
 
-GET  /      → 200 { "status": "ok", "model": "gemini-3.5-flash-lite" }    ("model" is optional)
+GET  /      → 200 { "status": "ok" }    (an optional "model" field, e.g. "gemini-3.5-flash-lite", is shown in the status; the API doesn't send it yet)
 ```
 
 The conversation id is sent as `thread_id`, so the agent remembers earlier turns.
